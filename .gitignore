@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+models/*.task
+models/*.part
+g1-data.*/
+models/*.part.*
+capture_diagnostics
+bundle*/
+*.rgbd
+*.zip
+*.mp4
+*.webm
+*.jsonl
+once.*/
+run.*/

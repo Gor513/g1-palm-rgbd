@@ -12,7 +12,7 @@
 | Обработка кадров | OpenCV contrib 4.11.0.86, NumPy 1.26.4 |
 | Телеметрия | Системный Python 3.8.10, Cyclone DDS 0.10.5, Unitree SDK2 Python `814556d15970dd2ecf1c9984e845ca02ab07e206` |
 
-Полный список Python-пакетов — в [requirements-g1.txt](requirements-g1.txt). Захват использует библиотеку librealsense из `/opt/ros/noetic`.
+Полный список Python-пакетов — в [requirements-g1.txt](requirements-g1.txt). Захват работает напрямую через librealsense 2.50.0. На проверенном G1 библиотека поставлялась в пакете `ros-noetic-librealsense2` и находилась в `/opt/ros/noetic`. Запуск ROS 1 для работы детектора не требуется.
 
 ## Принцип работы
 
@@ -44,7 +44,7 @@ test -r ~/g1_29dof_rev_1_0_with_inspire_hand_FTP.urdf
 G1_DIR=$(mktemp -d "$HOME/g1-palm.XXXXXX") && (
   set -euo pipefail
   cd "$G1_DIR"
-  git clone https://github.com/Gor513/g1-palm-rgbd.git app
+  git clone https://github.com/Gor513/g1_palm_detector.git app
 
   archive='cpython-3.12.16+20261026-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz'
   curl --http1.1 -fL --retry 3 --retry-all-errors \
@@ -60,6 +60,7 @@ G1_DIR=$(mktemp -d "$HOME/g1-palm.XXXXXX") && (
   bash app/fetch-model.sh ./models
   bash app/build-g1-capture.sh
   timeout 8s ./app/capture_diagnostics --list
+  printf 'Скрипт запуска на G1: %s\n' "$G1_DIR/app/collect_acceptance.sh"
 )
 ```
 
@@ -67,7 +68,7 @@ G1_DIR=$(mktemp -d "$HOME/g1-palm.XXXXXX") && (
 
 ### 3. Проверить глубину и запустить распознавание
 
-Зафиксируйте G1. При захвате скрипт временно освобождает головную камеру. После завершения проверьте, что штатное изображение с головы вернулось.
+Зафиксируйте G1, завершите телеоперацию и убедитесь, что штатное видео с головы работает. Для временной остановки и восстановления `video_hub_pc4` оператору нужен доступ к `sudo`. После завершения проверьте штатное изображение.
 
 ```bash
 bash "$G1_DIR/app/collect_acceptance.sh" --probe
@@ -78,15 +79,16 @@ bash "$G1_DIR/app/collect_acceptance.sh" --live
 
 ### Запуск онлайн-детектора по SSH
 
-Выполните с сервера, у которого есть сетевой доступ к G1. Укажите адрес своего робота и путь к установленному `collect_acceptance.sh`. Ниже команда с проверенного стенда:
+Выполните с сервера, у которого есть сетевой доступ к G1. Укажите SSH-адрес робота и абсолютный путь к скрипту на борту из вывода шага 2.
 
 ```bash
-ssh -t -o StrictHostKeyChecking=yes -o ConnectTimeout=5 \
-  unitree@192.168.123.164 \
-  'bash /home/unitree/g1-palm.uF6Oqw/live.u9j0nS/collect_acceptance.sh --live'
+G1=unitree@g1-hostname
+G1_SCRIPT=/home/unitree/g1-palm.XXXXXX/app/collect_acceptance.sh
+printf -v remote_command 'bash %q --live' "$G1_SCRIPT"
+ssh -t -o StrictHostKeyChecking=yes -o ConnectTimeout=5 "$G1" "$remote_command"
 ```
 
-При установке по инструкции выше путь к скрипту на G1 — `$G1_DIR/app/collect_acceptance.sh`.
+`G1_DIR` задаётся в оболочке на роботе в ходе установки. В новой сессии укажите сохранённый абсолютный путь.
 
 Детектор работает на борту G1, а сервер получает строки JSONL с координатами и статусами. `-t` нужен для интерактивного подтверждения запуска. Для завершения нажмите `Ctrl+C` и проверьте восстановление штатного видео.
 
